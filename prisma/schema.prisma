@@ -1,0 +1,139 @@
+// Prisma schema for Stratum Training Platform
+// Supports SQLite (local) and PostgreSQL (cloud)
+
+generator client {
+  provider = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider = env("DATABASE_PROVIDER")
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  passwordHash  String?
+  displayName   String?
+  provider      String    @default("basic")  // 'basic' or 'entra'
+  externalId    String?   // For Entra/SSO users
+  createdAt     DateTime  @default(now())
+  lastLogin     DateTime?
+  sessions      Session[]
+}
+
+model Session {
+  id            String    @id @default(cuid())
+  userId        String?
+  sessionType   String    // SCENARIO, FREEFLY, TRAINING
+  scenarioId    String?
+  startTime     DateTime
+  endTime       DateTime?
+  duration      Float?
+  aircraft      String?
+  airport       String?
+  runway        String?
+  conditions    String?   // JSON stored as text (SQLite compatible)
+  userInfo      String?   // JSON stored as text
+  result        String?   // JSON stored as text
+  metrics       String?   // JSON stored as text
+  hasTelemetry  Boolean   @default(false)
+  sampleCount   Int       @default(0)
+  user          User?     @relation(fields: [userId], references: [id])
+  maneuvers     Maneuver[]
+  telemetry     TelemetrySample[]
+  createdAt     DateTime  @default(now())
+}
+
+model Maneuver {
+  id            String    @id @default(cuid())
+  sessionId     String
+  maneuverId    String
+  maneuverName  String
+  category      String
+  startTime     DateTime
+  endTime       DateTime?
+  duration      Float?
+  quality       String?   // JSON stored as text
+  metrics       String?   // JSON stored as text
+  session       Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  createdAt     DateTime  @default(now())
+}
+
+model TelemetrySample {
+  id            String    @id @default(cuid())
+  sessionId     String
+  timestamp     DateTime
+  latitude      Float
+  longitude     Float
+  altitudeMsl   Float
+  altitudeAgl   Float
+  groundspeed   Float
+  vvi           Float
+  trueAirspeed  Float?
+  indicatedAirspeed Float?
+  pitch         Float
+  roll          Float
+  heading       Float
+  throttle      Float
+  flaps         Float
+  elevatorTrim  Float
+  rudder        Float?
+  rpm           Float
+  mixture       Float
+  prop          Float
+  fuelFlow      Float?
+  gearDeflection String?  // JSON array stored as text
+  windSpeed     Float?
+  windDirection Float?
+  visibility    Float?
+  sampleIndex   Int
+  session       Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, timestamp])
+  @@index([sessionId, sampleIndex])
+}
+
+model ScenarioProgress {
+  id            String    @id @default(cuid())
+  scenarioId    String
+  userId        String?
+  status        String    @default("NOT_STARTED")
+  attempts      Int       @default(0)
+  bestScore     Float?
+  lastScore     Float?
+  firstAttemptAt DateTime?
+  completedAt   DateTime?
+
+  @@unique([scenarioId, userId])
+}
+
+model Scenario {
+  id          String   @id
+  name        String
+  category    String
+  description String?
+  content     String   // JSON stored as text
+  version     Int      @default(1)
+  author      String?
+  thumbnail   String?
+  isPublished Boolean  @default(false)
+  isPremium   Boolean  @default(false)
+  price       Float?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model AircraftProfile {
+  id            String    @id @default(cuid())
+  aircraftType  String    @unique
+  displayName   String?
+  vSpeeds       String?   // JSON stored as text
+  flapPositions String?   // JSON stored as text
+  approachSpeeds String?  // JSON stored as text
+  weights       String?   // JSON stored as text
+  performance   String?   // JSON stored as text
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
