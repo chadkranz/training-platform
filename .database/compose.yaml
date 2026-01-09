@@ -1,0 +1,44 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: stratum-postgres
+    environment:
+      POSTGRES_DB: stratum_dev
+      POSTGRES_USER: stratum_user
+      POSTGRES_PASSWORD: stratum_password
+      POSTGRES_INITDB_ARGS: "--encoding=UTF-8"
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./postgres_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - stratum-dev
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stratum_user -d stratum_dev"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  pgadmin:
+    image: dpage/pgadmin4:8
+    container_name: stratum-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@stratum.dev
+      PGADMIN_DEFAULT_PASSWORD: admin123
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+    ports:
+      - "5050:80"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - stratum-dev
+    volumes:
+      - ./pgadmin_data:/var/lib/pgadmin
+    restart: unless-stopped
+
+networks:
+  stratum-dev:
+    driver: bridge

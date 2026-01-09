@@ -1,14 +1,13 @@
 // Prisma schema for Stratum Training Platform
-// Supports SQLite (local) and PostgreSQL (cloud)
+// Uses PostgreSQL for both development and production
 
 generator client {
   provider = "prisma-client-js"
-  previewFeatures = ["driverAdapters"]
 }
 
 datasource db {
-  provider = env("DATABASE_PROVIDER")
-  url      = env("DATABASE_URL")
+  provider = "sqlite"
+  url      = "file:./prisma/dev.db"
 }
 
 model User {

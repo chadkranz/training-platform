@@ -1,13 +1,80 @@
 // Authentication routes
 
 import { FastifyInstance } from 'fastify';
+import { Type } from '@sinclair/typebox';
 import { getAuthProvider, validatePassword } from '../auth';
+
+const LoginBodySchema = Type.Object({
+  email: Type.String({ format: 'email' }),
+  password: Type.String()
+});
+
+const LoginResponseSchema = Type.Object({
+  success: Type.Boolean(),
+  user: Type.Object({
+    id: Type.String(),
+    email: Type.String(),
+    displayName: Type.String()
+  }),
+  accessToken: Type.String(),
+  refreshToken: Type.String(),
+  expiresIn: Type.Number()
+});
+
+const RegisterBodySchema = Type.Object({
+  email: Type.String({ format: 'email' }),
+  password: Type.String({ minLength: 8 }),
+  displayName: Type.String({ minLength: 1 })
+});
+
+const RefreshBodySchema = Type.Object({
+  refreshToken: Type.String()
+});
+
+const RefreshResponseSchema = Type.Object({
+  success: Type.Boolean(),
+  accessToken: Type.String(),
+  refreshToken: Type.String(),
+  expiresIn: Type.Number()
+});
+
+const MeResponseSchema = Type.Object({
+  user: Type.Object({
+    id: Type.String(),
+    email: Type.String(),
+    displayName: Type.String(),
+    provider: Type.String()
+  })
+});
+
+const LogoutBodySchema = Type.Object({
+  refreshToken: Type.Optional(Type.String())
+});
+
+const LogoutResponseSchema = Type.Object({
+  success: Type.Boolean(),
+  message: Type.String()
+});
+
+const ErrorResponseSchema = Type.Object({
+  error: Type.String()
+});
 
 export async function authRoutes(app: FastifyInstance) {
   const auth = getAuthProvider();
 
-  // Login
-  app.post('/api/auth/login', async (request, reply) => {
+  app.post('/api/auth/login', {
+    schema: {
+      description: 'User login endpoint',
+      tags: ['Authentication'],
+      body: LoginBodySchema,
+      response: {
+        200: LoginResponseSchema,
+        400: ErrorResponseSchema,
+        401: ErrorResponseSchema
+      }
+    }
+  }, async (request, reply) => {
     const { email, password } = request.body as { email: string; password: string };
 
     if (!email || !password) {
@@ -29,8 +96,17 @@ export async function authRoutes(app: FastifyInstance) {
     }
   });
 
-  // Register
-  app.post('/api/auth/register', async (request, reply) => {
+  app.post('/api/auth/register', {
+    schema: {
+      description: 'User registration endpoint',
+      tags: ['Authentication'],
+      body: RegisterBodySchema,
+      response: {
+        200: LoginResponseSchema,
+        400: ErrorResponseSchema
+      }
+    }
+  }, async (request, reply) => {
     const { email, password, displayName } = request.body as {
       email: string;
       password: string;
@@ -67,8 +143,18 @@ export async function authRoutes(app: FastifyInstance) {
     }
   });
 
-  // Refresh token
-  app.post('/api/auth/refresh', async (request, reply) => {
+  app.post('/api/auth/refresh', {
+    schema: {
+      description: 'Refresh access token',
+      tags: ['Authentication'],
+      body: RefreshBodySchema,
+      response: {
+        200: RefreshResponseSchema,
+        400: ErrorResponseSchema,
+        401: ErrorResponseSchema
+      }
+    }
+  }, async (request, reply) => {
     const { refreshToken } = request.body as { refreshToken: string };
 
     if (!refreshToken) {
@@ -89,15 +175,29 @@ export async function authRoutes(app: FastifyInstance) {
     }
   });
 
-  // Get current user
   app.get('/api/auth/me', {
-    onRequest: [app.authenticate]
+    schema: {
+      description: 'Get current authenticated user',
+      tags: ['Authentication'],
+      security: [{ bearerAuth: [] }],
+      response: {
+        200: MeResponseSchema
+      }
+    }
   }, async (request, reply) => {
     return { user: request.user };
   });
 
-  // Logout
-  app.post('/api/auth/logout', async (request, reply) => {
+  app.post('/api/auth/logout', {
+    schema: {
+      description: 'User logout endpoint',
+      tags: ['Authentication'],
+      body: LogoutBodySchema,
+      response: {
+        200: LogoutResponseSchema
+      }
+    }
+  }, async (request, reply) => {
     const { refreshToken } = request.body as { refreshToken?: string };
 
     if (refreshToken) {

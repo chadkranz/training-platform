@@ -101,7 +101,7 @@ This document analyzes the current codebase architecture and contrasts it with t
 │  │                                                            │  │
 │  │  ┌─────────────┐  ┌─────────────┐  ┌─────────────────┐   │  │
 │  │  │  REST API   │  │   Prisma    │  │  WebSocket      │   │  │
-│  │  │  (routes)   │  │   (SQLite)  │  │  (:3001)        │   │  │
+│  │  │  (routes)   │  │ (PostgreSQL)│  │  (:3001)        │   │  │
 │  │  └─────────────┘  │  stratum.db │  └─────────────────┘   │  │
 │  │  ┌─────────────┐  └─────────────┘  ┌─────────────────┐   │  │
 │  │  │  Swagger    │  ┌─────────────┐  │  Auth Layer     │   │  │
@@ -119,7 +119,7 @@ This document analyzes the current codebase architecture and contrasts it with t
 │  └───────────────────────────────────────────────────────────┘  │
 │                                                                  │
 │  ┌───────────────────────────────────────────────────────────┐  │
-│  │ DATABASE (SQLite local / PostgreSQL cloud)                │  │
+│  │ DATABASE (PostgreSQL)                                      │  │
 │  │ • Users, Sessions, Maneuvers, Telemetry                   │  │
 │  │ • Prisma ORM for type-safe queries                        │  │
 │  └───────────────────────────────────────────────────────────┘  │
@@ -155,7 +155,7 @@ This document analyzes the current codebase architecture and contrasts it with t
 |-----------|------------|----------|
 | API Server | Fastify + TypeScript | Modular, type-safe, validated |
 | ORM | Prisma | Type-safe database access, dual-db support |
-| Database (local) | SQLite | Single file, no server, <30s startup |
+| Database (local) | PostgreSQL | Docker container, <60s startup |
 | Database (cloud) | PostgreSQL (Fly.io) | Managed, scalable, queryable |
 | Authentication | Abstract layer | Demo basic → Auth0 + Entra SSO |
 | Documentation | Swagger/OpenAPI | Auto-generated, interactive |
@@ -174,7 +174,7 @@ This document analyzes the current codebase architecture and contrasts it with t
 | **Language** | JavaScript | TypeScript | Type safety, IDE support |
 | **Routing** | Manual if-else | Fastify decorators | Pattern-based, declarative |
 | **Validation** | None | JSON Schema (TypeBox) | Runtime validation |
-| **Database** | JSON files | Prisma + SQLite/PostgreSQL | Queryable, relational |
+| **Database** | JSON files | Prisma + PostgreSQL | Queryable, relational |
 | **Authentication** | None | Abstract auth layer | User accounts, Entra SSO |
 | **Users** | Single (hardcoded) | Multi-user with auth | Progress tracking per user |
 | **Documentation** | None | Swagger UI | Self-documenting API |
@@ -216,14 +216,9 @@ prisma/
 
 ### Database Comparison
 
-| Aspect | Current (JSON) | Future (SQLite) |
-|--------|----------------|-----------------|
-| **Storage** | `flight_logs.json` | `data/stratum.db` |
-| **Format** | Flat file | Relational |
-| **Querying** | Load all, filter in memory | SQL queries |
-| **Transactions** | None | ACID compliant |
-| **Schema** | None (implicit) | Explicit (Prisma) |
-| **Size (100 flights)** | ~2MB JSON | ~100MB SQLite |
+| Aspect | Current (JSON) | Future (PostgreSQL) |
+|--------|----------------|------------------|
+| **Size (100 flights)** | ~2MB JSON | ~50MB PostgreSQL |
 | **Backup** | Copy file | Copy file |
 
 ---
@@ -280,7 +275,7 @@ const sessions = await prisma.session.findMany({
 **Benefits:**
 - Type-safe queries
 - Migration management
-- Dual-database support (SQLite/PostgreSQL)
+- PostgreSQL database for all environments
 - IDE autocomplete
 
 ### 3. Abstract Authentication Layer
@@ -317,7 +312,7 @@ function getAuthProvider(): AuthProvider {
 
 ```env
 # Local development
-DATABASE_PROVIDER=sqlite
+DATABASE_PROVIDER=postgresql
 DATABASE_URL="file:./data/stratum.db"
 
 # Production (Fly.io)
@@ -327,7 +322,7 @@ DATABASE_URL="postgresql://user:pass@host:5432/stratum"
 
 **Benefits:**
 - Same code for local and cloud
-- SQLite for simplicity (local)
+- PostgreSQL for consistency (local)
 - PostgreSQL for scale (cloud)
 - No code changes between environments
 
@@ -501,7 +496,7 @@ X-Plane is always **local** - it cannot run in the cloud. Even with cloud-hosted
 
 | Scenario | Local API | Cloud API | Protocol |
 |----------|-----------|-----------|----------|
-| **Phase 1 (now)** | ✅ SQLite | ❌ | WebSocket |
+| **Phase 1 (now)** | ✅ PostgreSQL | ❌ | WebSocket |
 | **Phase 2 (catalog)** | ✅ Import from cloud | ✅ Fly.io | HTTPS |
 | **Phase 3+ (cloud sync)** | ❌ (optional) | ✅ PostgreSQL | WebSocket + HTTPS |
 | **Full cloud (future)** | Optional (fallback) | ✅ Primary | WebSocket |
@@ -549,7 +544,7 @@ WebSocket remains the right choice for cloud architecture because:
 
 | Phase | Duration | Deliverables |
 |-------|----------|--------------|
-| 1. Foundation | 1 week | TypeScript, Fastify, SQLite, project structure |
+| 1. Foundation | 1 week | TypeScript, Fastify, PostgreSQL, project structure |
 | 1B. Auth | 1 week | Abstract auth layer, BasicAuthProvider, Svelte login |
 | 2. Cloud Catalog | 0.5 week | Fly.io deployment, catalog API |
 | 2B. Deep Link | 0.5 week | Protocol handler, import flow |
@@ -569,7 +564,7 @@ WebSocket remains the right choice for cloud architecture because:
 | Risk | Mitigation |
 |------|------------|
 | TypeScript learning curve | Start with simple types, expand incrementally |
-| Prisma + SQLite performance | Benchmark before/after, optimize queries |
+| Prisma + PostgreSQL performance | Benchmark before/after, optimize queries |
 | Auth layer complexity | Use provider pattern, test each provider |
 | Data migration | Write migration script with rollback, test thoroughly |
 | Breaking changes | Maintain API compatibility where possible |
@@ -589,7 +584,7 @@ WebSocket remains the right choice for cloud architecture because:
 
 ### Data Migration
 
-Existing `flight_logs.json` data will be migrated to SQLite via a one-time script that preserves all session data, maneuvers, and user progress.
+Existing `flight_logs.json` data will be migrated to PostgreSQL via a one-time script that preserves all session data, maneuvers, and user progress.
 
 ---
 
@@ -669,7 +664,7 @@ The migration transforms Stratum from a prototype to a production-ready system:
 | **Maintainability** | Single 4,617-line file | Modular, testable architecture |
 | **Type Safety** | None | Full TypeScript |
 | **Authentication** | None | User accounts + Entra SSO |
-| **Database** | JSON files | SQLite (local) / PostgreSQL (cloud) |
+| **Database** | JSON files | PostgreSQL |
 | **Documentation** | None | Auto-generated Swagger |
 | **Testing** | Partial | 80%+ coverage target |
 | **Deployment** | Manual | Desktop installer |

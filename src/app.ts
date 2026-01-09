@@ -1,10 +1,11 @@
 // Fastify application entry point configuration
 
-import { FastifyInstance, FastifyPluginAsync } from 'fastify';
+import Fastify, { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import corsPlugin from './plugins/cors';
 import swaggerPlugin from './plugins/swagger';
 import websocketPlugin from './plugins/websocket';
 import authPlugin from './plugins/auth';
+import { xplaneServer } from './services/xplane';
 
 export async function createApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -19,6 +20,25 @@ export async function createApp(): Promise<FastifyInstance> {
     }
   });
 
+  // Start X-Plane UDP server
+  app.addHook('onReady', async () => {
+    try {
+      await xplaneServer.start();
+      app.log.info('[App] X-Plane UDP server started');
+    } catch (err) {
+      app.log.warn(err, '[App] X-Plane UDP server failed to start');
+    }
+
+    xplaneServer.on('error', (err) => {
+      app.log.warn(err, '[App] X-Plane UDP server error');
+    });
+  });
+
+  // Stop X-Plane UDP server on close
+  app.addHook('onClose', async () => {
+    await xplaneServer.stop();
+  });
+
   // Register plugins
   await app.register(corsPlugin);
   await app.register(swaggerPlugin);
@@ -26,12 +46,29 @@ export async function createApp(): Promise<FastifyInstance> {
   await app.register(authPlugin);
 
   // Register routes
-  await app.register(import('./routes/auth'), { prefix: '/api' });
-  await app.register(import('./routes/scenarios'), { prefix: '/api' });
-  await app.register(import('./routes/sessions'), { prefix: '/api' });
-  await app.register(import('./routes/users'), { prefix: '/api' });
-  await app.register(import('./routes/aircraft'), { prefix: '/api' });
-  await app.register(import('./routes/health'), { prefix: '/api' });
+  const authRoutes = (await import('./routes/auth.js')).authRoutes;
+  await authRoutes(app);
+
+  const scenariosRoutes = (await import('./routes/scenarios.js')).scenariosRoutes;
+  await scenariosRoutes(app);
+
+  const sessionsRoutes = (await import('./routes/sessions.js')).sessionsRoutes;
+  await sessionsRoutes(app);
+
+  const usersRoutes = (await import('./routes/users.js')).usersRoutes;
+  await usersRoutes(app);
+
+  const aircraftRoutes = (await import('./routes/aircraft.js')).aircraftRoutes;
+  await aircraftRoutes(app);
+
+  const healthRoutes = (await import('./routes/health.js')).healthRoutes;
+  await healthRoutes(app);
+
+  const telemetryRoutes = (await import('./routes/telemetry.js')).telemetryRoutes;
+  await telemetryRoutes(app);
+
+  const progressRoutes = (await import('./routes/progress.js')).progressRoutes;
+  await progressRoutes(app);
 
   // Error handler
   app.setErrorHandler((error, request, reply) => {
@@ -66,6 +103,7 @@ export async function createApp(): Promise<FastifyInstance> {
       error: error.name || 'Internal Server Error',
       message: error.message || 'An unexpected error occurred'
     });
+    return;
   });
 
   // Not found handler

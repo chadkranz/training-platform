@@ -10,7 +10,7 @@
 **Target State:**
 - Fastify-based API with type-safe routes
 - TypeScript throughout
-- Prisma ORM with dual-database support (SQLite local, PostgreSQL cloud)
+- Prisma ORM with PostgreSQL for all environments
 - WebSocket support for real-time telemetry and dashboard
 - Swagger/OpenAPI documentation
 - Jest testing with 80%+ coverage
@@ -30,7 +30,7 @@
 │  │ NODE.JS (Fastify + TypeScript)                            │  │
 │  │                                                            │  │
 │  │  ┌─────────────┐  ┌─────────────┐  ┌─────────────────┐   │  │
-│  │  │  REST API   │  │   SQLite    │  │  WebSocket      │   │  │
+│  │  │  REST API   │  │ PostgreSQL  │  │  WebSocket      │   │  │
 │  │  │  (:3001)    │  │   (local)   │  │  (:3001)        │   │  │
 │  │  └─────────────┘  │  stratum.db │  └─────────────────┘   │  │
 │  │                   └─────────────┘                         │  │
@@ -67,7 +67,7 @@
 
 ```env
 # Local Development
-DATABASE_PROVIDER=sqlite
+DATABASE_PROVIDER=postgresql
 DATABASE_URL="file:./data/stratum.db"
 
 # Production (Fly.io)
@@ -90,7 +90,7 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// JSON stored as String for SQLite compatibility
+// JSON stored as String for application compatibility
 // PostgreSQL can use native Json type if needed
 model Session {
   id            String    @id @default(cuid())
@@ -119,14 +119,14 @@ model Session {
 // JSON query helper (Prisma extension)
 model JsonUtils {
   // Helper functions for JSON queries
-  // Works on both SQLite (text parsing) and PostgreSQL (native JSON)
+  // Uses PostgreSQL native JSON support
 }
 ```
 
 ### Migration Commands
 
 ```bash
-# SQLite (local development)
+# PostgreSQL (local development)
 npx prisma db push
 npm run dev
 
@@ -145,7 +145,7 @@ async function findSessionsByCriteria(userId: string, criteria: {
   startDate?: Date;
   endDate?: Date;
 }) {
-  // SQLite: Parse JSON string in application code
+  // PostgreSQL: Parse JSON in database queries
   // PostgreSQL: Use native JSON queries
   
   const sessions = await prisma.session.findMany({
@@ -160,7 +160,7 @@ async function findSessionsByCriteria(userId: string, criteria: {
     }
    });
    
-   // Filter parsed JSON fields in application code for SQLite
+   // Filter JSON fields in database queries
    return sessions.filter(s => {
      if (criteria.someJsonField) {
        const conditions = JSON.parse(s.conditions || '{}');
@@ -212,13 +212,13 @@ async function findSessionsByCriteria(userId: string, criteria: {
 │  │  │ (Demo)       │        │              │               │   │
 │  │  │ • bcrypt     │        │ • Auth0 SDK  │               │   │
 │  │  │ • JWT        │        │ • Entra SSO  │               │   │
-│  │  │ • SQLite     │        │ • Cloud      │               │   │
+│  │  │ • PostgreSQL │        │ • Cloud       │               │   │
 │  │  └──────────────┘        └──────────────┘               │   │
 │  └─────────────────────────────────────────────────────────┘   │
 │                              │                                  │
 │                              ▼                                  │
 │  ┌─────────────────────────────────────────────────────────┐   │
-│  │ Database (SQLite local / PostgreSQL cloud)              │   │
+│  │ Database (PostgreSQL)                                    │   │
 │  │  • users table                                          │   │
 │  │  • sessions table (refresh tokens)                      │   │
 │  └─────────────────────────────────────────────────────────┘   │
@@ -644,7 +644,7 @@ async function main() {
 
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
-| Database | SQLite (local) / PostgreSQL (cloud) | Dual-database with Prisma ORM |
+| Database | PostgreSQL | Single-database with Prisma ORM |
 | Database File | stratum.db | Local: single file; Cloud: managed PostgreSQL |
 | Telemetry | WebSocket + Database | Real-time updates via WebSocket, persistent storage |
 | Services | None (embedded) | No background services required, lower resource usage |
@@ -660,7 +660,7 @@ async function main() {
 | Cloud DB | Fly Postgres | Managed, simple setup |
 | Protocol Handler | Auto-register | User-friendly, no manual setup |
 | Scenario Uploads | Manual (admin) | Build upload endpoint later |
-| JSON Support | Application-level parse | Works on both SQLite and PostgreSQL |
+| JSON Support | Database-level JSON | Native PostgreSQL JSON support |
 
 ## Phase 1: Foundation (Week 1)
 
@@ -704,7 +704,7 @@ training-scenario-testing/
 │   │   └── topics.ts
 │   └── types/                 # TypeScript types
 ├── prisma/
-│   ├── schema.prisma          # Database schema (SQLite + PostgreSQL)
+│   ├── schema.prisma          # Database schema (PostgreSQL)
 │   └── seed.ts                # Seed data (includes demo user)
 ├── bin/
 │   ├── start.sh               # Linux/macOS start script
@@ -721,7 +721,7 @@ training-scenario-testing/
 # Core
 npm install fastify @fastify/cors @fastify/sensible @fastify/rate-limit \
   @fastify/websocket @fastify/swagger @fastify/swagger-ui \
-  @sinclair/typebox @prisma/client better-sqlite3 ws \
+  @sinclair/typebox @prisma/client pg ws \
   bcrypt jsonwebtoken
 
 # TypeScript & Testing
@@ -756,7 +756,7 @@ npm install -D typescript tsx @types/node jest ts-jest @types/jest \
 
 ### 1.4 Database Configuration
 
-SQLite is an embedded database that requires no server or Docker. The database is a single file stored in `data/stratum.db`.
+PostgreSQL is a robust database that runs in Docker for development. The database provides full production features locally.
 
 **`.env`**
 
@@ -786,7 +786,7 @@ AUTH_PROVIDER="basic"  # "basic" for demo, "auth0" for production
 npx prisma db push
 ```
 
-This creates the SQLite database file and applies the schema. The database is ready to use immediately.
+This creates the PostgreSQL database and applies the schema. The database is ready to use immediately.
 
 ### 1.5 Environment Variables
 
@@ -825,7 +825,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -851,7 +851,7 @@ model Scenario {
   airport       String?
   runway        String?
   aircraft      String?
-  parameters    String?   // SQLite doesn't have native JSON, stored as text
+  parameters    Json?     // PostgreSQL has native JSON support
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   sessions      Session[]
@@ -1230,7 +1230,7 @@ export class WebSocketHandler extends EventEmitter {
 
 ### 4.3 Telemetry Storage
 
-Telemetry samples are stored directly to SQLite during capture:
+Telemetry samples are stored directly to PostgreSQL during capture:
 
 ```typescript
 async function storeTelemetrySample(sample: TelemetrySample) {
@@ -1387,7 +1387,7 @@ migrate()
 
 | Phase | Duration | Description |
 |-------|----------|-------------|
-| 1. Foundation | 1 week | TypeScript, SQLite, Fastify setup |
+| 1. Foundation | 1 week | TypeScript, PostgreSQL, Fastify setup |
 | 1B. Auth | 1 week | Abstract auth layer, BasicAuthProvider, Svelte login |
 | 2. Cloud Catalog | 0.5 week | Fly.io + Fly Postgres + Express API |
 | 2B. Import + Deep Link | 0.5 week | Local import + protocol handler |
@@ -1409,9 +1409,9 @@ migrate()
 | 5 | Demo user seed, password validation, testing |
 | 6-7 | Buffer, Auth0 preparation (Entra config placeholder) |
 
-## Key Differences: PostgreSQL vs SQLite
+## PostgreSQL Configuration
 
-| Component | PostgreSQL Version | SQLite Version |
+| Component | PostgreSQL Configuration | Notes |
 |-----------|-------------------|----------------|
 | Database | `Stratum` (PostgreSQL) | `stratum.db` (file) |
 | Services | PostgreSQL + Mosquitto containers | None (embedded) |
@@ -1436,7 +1436,7 @@ migrate()
 # Install dependencies
 npm install
 
-# Initialize SQLite database (creates data/stratum.db)
+# Initialize PostgreSQL database
 npx prisma db push
 
 # Run development server
@@ -1448,9 +1448,9 @@ open http://localhost:3001/docs
 
 ## Installation & Distribution
 
-### Why SQLite for End Users
+### Why PostgreSQL for Development
 
-| Aspect | PostgreSQL (Docker) | SQLite (Embedded) |
+| Aspect | PostgreSQL (Docker) | Benefits |
 |--------|---------------------|-------------------|
 | **Installation** | Docker Desktop + 2-3 min startup | Single installer, <30 sec |
 | **Disk space** | ~500MB (Postgres + Mosquitto + images) | ~50MB |
@@ -1499,7 +1499,7 @@ For a typical user flying 2-3 times per week:
 │  ┌─────────────────────────────────────────────────────┐    │
 │  │  Core Application                                   │    │
 │  │  • Node.js + TypeScript                             │    │
-│  │  • SQLite database (single file)                    │    │
+│  │  • PostgreSQL database (containerized)             │    │
 │  │  • Fastify API server                               │    │
 │  │  • Svelte dashboard (embedded)                      │    │
 │  └─────────────────────────────────────────────────────┘    │
@@ -1523,7 +1523,7 @@ stratum-training/
 │   ├── start.bat          # Windows start script
 │   └── stratumn.exe       # Optional Electron wrapper
 ├── data/
-│   ├── stratum.db         # SQLite database (auto-created)
+│   ├── postgres_data/     # PostgreSQL data (Docker volume)
 │   └── telemetry/         # Telemetry files (optional)
 ├── scenarios/             # Training scenario definitions
 ├── flywithlua/
@@ -1688,7 +1688,7 @@ src/
 
 | File | Purpose |
 |------|---------|
-| `prisma/schema.prisma` | Database schema (SQLite + PostgreSQL) |
+| `prisma/schema.prisma` | Database schema (PostgreSQL) |
 | `prisma/seed.ts` | Seed data (demo user) |
 | `src/server.ts` | Entry point |
 | `src/app.ts` | Fastify instance |

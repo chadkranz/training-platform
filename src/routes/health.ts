@@ -1,13 +1,43 @@
 // Health check routes
 
 import { FastifyInstance } from 'fastify';
+import { Type } from '@sinclair/typebox';
 import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
+const HealthResponseSchema = Type.Object({
+  status: Type.String(),
+  timestamp: Type.String(),
+  uptime: Type.Number(),
+  environment: Type.String()
+});
+
+const ReadyResponseSchema = Type.Object({
+  status: Type.String(),
+  checks: Type.Record(Type.String(), Type.Boolean())
+});
+
+const LiveResponseSchema = Type.Object({
+  status: Type.String()
+});
+
+const VersionResponseSchema = Type.Object({
+  version: Type.String(),
+  name: Type.String(),
+  node: Type.String()
+});
+
 export async function healthRoutes(app: FastifyInstance) {
-  // Basic health check
-  app.get('/health', async () => {
+  app.get('/health', {
+    schema: {
+      description: 'Basic health check endpoint',
+      tags: ['Health'],
+      response: {
+        200: HealthResponseSchema
+      }
+    }
+  }, async () => {
     return {
       status: 'healthy',
       timestamp: new Date().toISOString(),
@@ -16,8 +46,16 @@ export async function healthRoutes(app: FastifyInstance) {
     };
   });
 
-  // Readiness check (for load balancers)
-  app.get('/ready', async (request, reply) => {
+  app.get('/ready', {
+    schema: {
+      description: 'Readiness check for load balancers',
+      tags: ['Health'],
+      response: {
+        200: ReadyResponseSchema,
+        503: ReadyResponseSchema
+      }
+    }
+  }, async (request, reply) => {
     const checks: Record<string, boolean> = {
       database: false
     };
@@ -44,15 +82,30 @@ export async function healthRoutes(app: FastifyInstance) {
     });
   });
 
-  // Liveness check (for Kubernetes)
-  app.get('/live', async () => {
+  app.get('/live', {
+    schema: {
+      description: 'Liveness check for Kubernetes',
+      tags: ['Health'],
+      response: {
+        200: LiveResponseSchema
+      }
+    }
+  }, async () => {
     return {
       status: 'alive'
     };
   });
 
   // Version info
-  app.get('/version', async () => {
+  app.get('/version', {
+    schema: {
+      description: 'API version information',
+      tags: ['Health'],
+      response: {
+        200: VersionResponseSchema
+      }
+    }
+  }, async () => {
     return {
       version: '1.0.0',
       name: 'stratum-training-platform',

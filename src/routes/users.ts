@@ -1,14 +1,35 @@
 // Users routes
 
 import { FastifyInstance } from 'fastify';
+import { Type } from '@sinclair/typebox';
 import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
+const UserResponseSchema = Type.Object({
+  id: Type.String(),
+  email: Type.String(),
+  displayName: Type.String(),
+  provider: Type.String(),
+  createdAt: Type.String(),
+  lastLogin: Type.Optional(Type.String())
+});
+
+const UpdateProfileBodySchema = Type.Object({
+  displayName: Type.Optional(Type.String({ minLength: 1 }))
+});
+
 export async function usersRoutes(app: FastifyInstance) {
-  // Get current user profile
   app.get('/api/users/me', {
-    onRequest: [app.authenticate]
+    schema: {
+      description: 'Get current user profile',
+      tags: ['Users'],
+      security: [{ bearerAuth: [] }],
+      response: {
+        200: UserResponseSchema,
+        404: Type.Object({ error: Type.String() })
+      }
+    }
   }, async (request, reply) => {
     const userId = (request.user as any).sub;
 
@@ -31,9 +52,16 @@ export async function usersRoutes(app: FastifyInstance) {
     return user;
   });
 
-  // Update user profile
   app.patch('/api/users/me', {
-    onRequest: [app.authenticate]
+    schema: {
+      description: 'Update current user profile',
+      tags: ['Users'],
+      security: [{ bearerAuth: [] }],
+      body: UpdateProfileBodySchema,
+      response: {
+        200: UserResponseSchema
+      }
+    }
   }, async (request, reply) => {
     const userId = (request.user as any).sub;
     const { displayName } = request.body as { displayName?: string };

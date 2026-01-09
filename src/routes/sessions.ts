@@ -1,14 +1,82 @@
 // Sessions routes
 
 import { FastifyInstance } from 'fastify';
+import { Type } from '@sinclair/typebox';
 import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
+const ManeuverSchema = Type.Object({
+  id: Type.String(),
+  sessionId: Type.String(),
+  name: Type.String(),
+  status: Type.String(),
+  score: Type.Optional(Type.Number()),
+  startedAt: Type.String(),
+  completedAt: Type.Optional(Type.String())
+});
+
+const TelemetryDataSchema = Type.Object({
+  id: Type.String(),
+  sessionId: Type.String(),
+  timestamp: Type.String(),
+  latitude: Type.Number(),
+  longitude: Type.Number(),
+  altitude: Type.Number(),
+  heading: Type.Number(),
+  speed: Type.Number()
+});
+
+const SessionSchema = Type.Object({
+  id: Type.String(),
+  userId: Type.String(),
+  scenarioId: Type.Optional(Type.String()),
+  aircraft: Type.Optional(Type.String()),
+  airport: Type.Optional(Type.String()),
+  startTime: Type.String(),
+  endTime: Type.Optional(Type.String()),
+  duration: Type.Optional(Type.Number()),
+  maneuvers: Type.Array(ManeuverSchema),
+  telemetry: Type.Array(TelemetryDataSchema)
+});
+
+const ListSessionsQuerySchema = Type.Object({
+  limit: Type.Optional(Type.String()),
+  offset: Type.Optional(Type.String()),
+  startDate: Type.Optional(Type.String()),
+  endDate: Type.Optional(Type.String())
+});
+
+const ListSessionsResponseSchema = Type.Object({
+  sessions: Type.Array(SessionSchema),
+  total: Type.Number(),
+  hasMore: Type.Boolean()
+});
+
+const SessionParamsSchema = Type.Object({
+  id: Type.String()
+});
+
+const StatsResponseSchema = Type.Object({
+  totalSessions: Type.Number(),
+  totalFlightTime: Type.Number(),
+  totalManeuvers: Type.Number(),
+  uniqueAircraft: Type.Array(Type.String()),
+  uniqueAirports: Type.Array(Type.String()),
+  averageSessionDuration: Type.Number()
+});
+
 export async function sessionsRoutes(app: FastifyInstance) {
-  // List user sessions
   app.get('/api/sessions', {
-    onRequest: [app.authenticate]
+    schema: {
+      description: 'List user training sessions',
+      tags: ['Sessions'],
+      security: [{ bearerAuth: [] }],
+      querystring: ListSessionsQuerySchema,
+      response: {
+        200: ListSessionsResponseSchema
+      }
+    }
   }, async (request, reply) => {
     const userId = (request.user as any).sub;
     const { limit, offset, startDate, endDate } = request.query as {
@@ -47,9 +115,17 @@ export async function sessionsRoutes(app: FastifyInstance) {
     };
   });
 
-  // Get single session
   app.get('/api/sessions/:id', {
-    onRequest: [app.authenticate]
+    schema: {
+      description: 'Get a single session by ID',
+      tags: ['Sessions'],
+      security: [{ bearerAuth: [] }],
+      params: SessionParamsSchema,
+      response: {
+        200: SessionSchema,
+        404: Type.Object({ error: Type.String() })
+      }
+    }
   }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const userId = (request.user as any).sub;
@@ -69,9 +145,15 @@ export async function sessionsRoutes(app: FastifyInstance) {
     return session;
   });
 
-  // Get session summary/stats
   app.get('/api/sessions/stats', {
-    onRequest: [app.authenticate]
+    schema: {
+      description: 'Get session statistics for current user',
+      tags: ['Sessions'],
+      security: [{ bearerAuth: [] }],
+      response: {
+        200: StatsResponseSchema
+      }
+    }
   }, async (request, reply) => {
     const userId = (request.user as any).sub;
 
